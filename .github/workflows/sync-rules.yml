@@ -1,0 +1,69 @@
+name: Sync Surge Rules
+
+on:
+  schedule:
+    # 每周日北京时间 04:00 自动同步（UTC 周六 20:00）
+    - cron: '0 20 * * 6'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Fetch and verify upstream rules
+        run: |
+          set -euo pipefail
+          mkdir -p rules tmp
+
+          fetch() {
+            local url="$1" out="$2" min_bytes="${3:-100}"
+            curl -fsSL --retry 3 --retry-delay 3 "$url" -o "$out"
+            local size
+            size=$(wc -c < "$out")
+            if (( size < min_bytes )); then
+              echo "Downloaded file too small (${size} bytes): ${url}" >&2
+              exit 1
+            fi
+          }
+
+          BASE="https://raw.githubusercontent.com/Loyalsoldier/surge-rules/release"
+          fetch "${BASE}/reject.txt"       tmp/reject.txt       1000
+          fetch "${BASE}/proxy.txt"        tmp/proxy.txt        1000
+          fetch "${BASE}/direct.txt"       tmp/direct.txt       1000
+          fetch "${BASE}/apple.txt"        tmp/apple.txt        100
+          fetch "${BASE}/icloud.txt"       tmp/icloud.txt       100
+          fetch "${BASE}/telegramcidr.txt" tmp/telegramcidr.txt 100
+          fetch "https://raw.githubusercontent.com/DH-Teams/DH-Geo_AS_IP_CN/main/Country_All.mmdb" tmp/Country.mmdb 100000
+
+          # 合并去重 Apple + iCloud 为单份 DOMAIN-SET
+          cat tmp/apple.txt tmp/icloud.txt \
+            | sed '/^[[:space:]]*$/d; /^[[:space:]]*#/d' \
+            | LC_ALL=C sort -u > tmp/apple-direct.txt
+
+          mv -f \
+            tmp/reject.txt \
+            tmp/proxy.txt \
+            tmp/direct.txt \
+            tmp/apple-direct.txt \
+            tmp/telegramcidr.txt \
+            tmp/Country.mmdb \
+            rules/
+          rm -rf tmp
+
+      - name: Commit updated rules
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add rules/
+          if git diff --cached --quiet; then
+            echo "No changes to commit."
+            exit 0
+          fi
+          git commit -m "chore: sync surge rules ($(date -u '+%Y-%m-%d'))"
+          git push
