@@ -158,8 +158,8 @@ show_startup_log() {
 }
 
 prompt_and_write_conf() {
-  local cur_listen cur_port cur_psk cur_mode cur_pref cur_dns cur_tfo
-  local def_dual="n" port psk dual listen mode pref dns tfo
+  local cur_listen cur_port cur_psk cur_mode cur_pref cur_dns
+  local def_dual="n" port psk dual listen mode pref dns
 
   cur_listen="$(read_conf_val listen)"
   if [[ -n "${SNELL_PORT:-}" ]]; then
@@ -181,7 +181,6 @@ prompt_and_write_conf() {
       cur_dns="8.8.8.8, 1.1.1.1"
     fi
   fi
-  cur_tfo="${SNELL_TFO:-$(read_conf_val tfo)}"; [[ -n "$cur_tfo" ]] || cur_tfo="true"
 
   if [[ -n "${SNELL_DUAL:-}" ]]; then
     def_dual="$SNELL_DUAL"
@@ -203,8 +202,9 @@ prompt_and_write_conf() {
   port="${port:-$cur_port}"
   [[ "$port" =~ ^[0-9]+$ ]] && (( port >= 1 && port <= 65535 )) || err "无效端口: ${port}"
 
-  ask "PSK 密钥 [${cur_psk}]: " psk
+  ask "PSK 密钥 (12-255 字节) [${cur_psk}]: " psk
   psk="${psk:-$cur_psk}"
+  (( ${#psk} >= 12 && ${#psk} <= 255 )) || err "PSK 长度必须在 12 到 255 字节之间（当前 ${#psk}）"
 
   ask "启用 IPv4+IPv6 双栈监听? (y/n) [${def_dual}]: " dual
   dual="${dual:-$def_dual}"
@@ -231,13 +231,6 @@ prompt_and_write_conf() {
   ask "上游 DNS（输入 none 留空使用默认）[${cur_dns}]: " dns
   dns="${dns:-$cur_dns}"
 
-  ask "服务端开启 TCP Fast Open (true/false) [${cur_tfo}]: " tfo
-  tfo="${tfo:-$cur_tfo}"
-  case "$tfo" in
-    true|false) ;;
-    *) err "无效 tfo: ${tfo}" ;;
-  esac
-
   mkdir -p "$CONF_DIR"
   chmod 700 "$CONF_DIR"
   if [[ -f "$CONF_FILE" ]]; then
@@ -250,26 +243,17 @@ prompt_and_write_conf() {
     echo "psk = ${psk}"
     echo "mode = ${mode}"
     echo "dns-ip-preference = ${pref}"
-    echo "tfo = ${tfo}"
     if [[ "$dns" != "none" && -n "$dns" ]]; then
       echo "dns = ${dns}"
     fi
   } > "$CONF_FILE"
   chmod 600 "$CONF_FILE"
   ok "配置已写入 ${CONF_FILE}（权限 600）"
-
-  if [[ "$tfo" == "true" ]]; then
-    local cur_ktfo
-    cur_ktfo="$(sysctl -n net.ipv4.tcp_fastopen 2>/dev/null || echo 0)"
-    if [[ "$cur_ktfo" != "3" ]]; then
-      warn "内核当前 net.ipv4.tcp_fastopen=${cur_ktfo}（需为 3 服务端 TFO 才真正生效）"
-    fi
-  fi
 }
 
 show_info() {
   [[ -f "$CONF_FILE" ]] || err "未找到配置文件 ${CONF_FILE}，请先安装"
-  local listen port psk mode pref dns tfo ipv4 ipv6 status
+  local listen port psk mode pref dns ipv4 ipv6 status
 
   listen="$(read_conf_val listen)"
   port="${listen%%,*}"; port="${port##*:}"
@@ -277,7 +261,6 @@ show_info() {
   mode="$(read_conf_val mode)"; [[ -n "$mode" ]] || mode="default"
   pref="$(read_conf_val dns-ip-preference)"; [[ -n "$pref" ]] || pref="default"
   dns="$(read_conf_val dns)"
-  tfo="$(read_conf_val tfo)"; [[ -n "$tfo" ]] || tfo="false"
   status="$(systemctl is-active snell.service 2>/dev/null || true)"
   status="${status:-unknown}"
   ipv4="$(get_ipv4)"
@@ -287,7 +270,7 @@ show_info() {
   echo -e "${CYAN}================ Snell v6 状态与配置 ================${NC}"
   echo "服务状态 : ${status}"
   echo "监听地址 : ${listen}"
-  echo "加密模式 : ${mode} | DNS 偏好: ${pref} | DNS: ${dns:-默认} | TFO: ${tfo}"
+  echo "加密模式 : ${mode} | DNS 偏好: ${pref} | DNS: ${dns:-默认}"
   echo
   echo -e "${GREEN}[Proxy]（可直接复制到 Surge）${NC}"
   if [[ -n "$ipv4" ]]; then

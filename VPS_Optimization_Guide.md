@@ -106,7 +106,7 @@ $$\text{单线程上限} = \frac{\min(\text{VPS 发送缓冲},\ \text{拥塞窗�
 # 第一步：应用网络调优与一年稳态护航（一路回车采用最优默认值；或前置 AUTO_YES=1 全自动）
 bash <(curl -fsSL https://raw.githubusercontent.com/<用户名>/<仓库名>/main/tune-vps-network.sh) apply
 
-# 第二步：安装 Snell v6（支持双栈、mode=default、主备 DNS 8.8.8.8/1.1.1.1、TFO）
+# 第二步：安装 Snell v6（支持双栈、mode=default、主备 DNS 8.8.8.8/1.1.1.1）
 bash <(curl -fsSL https://raw.githubusercontent.com/<用户名>/<仓库名>/main/install-snell-v6.sh) install
 ```
 
@@ -182,7 +182,7 @@ Auto-Dual = smart, "🇺🇸 DMIT-v4", "🇺🇸 DMIT-v6"
 - **`block-quic=on`**：强制浏览器/YouTube 从 UDP QUIC 回落到调优好的 BBR TCP 隧道，避开移动跨境 UDP QoS；
 - **`mode=default`**：Snell v6 默认加密 + 基于 PSK 的流量塑形（你的 CPU 支持 AES-NI + AVX2，开销极低）；
 - **`ecn=false` / `hybrid=off`**：避免跨境路由丢 ECN 包与多网并发乱序；
-- **`tfo`（可选）**：VPS 已设 `tcp_fastopen=3`；可按需先给单个节点尝试 `tfo=true`，若移动宽带无握手卡顿即可保留，否则关回；
+- **`tfo`（不开启）**：`snell-server v6` 配置本身无 `tfo` 开关（服务端自动监听 TFO），但客户端现代 PQ-TLS 1.3 + Snell v6 首包（~2215B）超出 SYN MSS（1320B）物理上限，开启 TFO 无法触发且刷日志；配合 `reuse=true` 复用热连接更稳更干净；
 - **`dns-ip-preference` 技巧**：若未来遇到流媒体/AI 站点对 VPS IPv6 弹验证码或风控，只需把服务端 `snell-server.conf` 中的 `dns-ip-preference` 改为 `prefer-ipv4`——**不影响 Surge 继续走超低丢包的 `🇺🇸 DMIT-v6` 入站**。
 
 ---
