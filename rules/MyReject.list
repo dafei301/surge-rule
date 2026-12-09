@@ -1,2 +1,1 @@
-DOMAIN,mcs.zijieapi.com
-DOMAIN,log.snssdk.com,extended-matching
+DOMAIN-SUFFIX,mcs.zijieapi.com,pre-matching
